@@ -57,7 +57,7 @@ Main capabilities:
 | **Prior-authorization readiness** | A deterministic checklist against requirement sets. Each item is `SATISFIED`, `MISSING`, `UNREADABLE` or `NEEDS_MANUAL_REVIEW`, linked to document, value and page. It also lists contradictions across the packet and one concrete next step per open item. It **never approves or denies** |
 | **Escalation and human review** | Support cases follow a validated lifecycle with optimistic locking. Agents get a handoff summary built only from records, with a source on every statement, plus possibly related cases for review (never merged or decided automatically) |
 | **Security and monitoring** | JWT authentication, Argon2id passwords, login lockout, rate limits, upload validation and a malware-scan hook with quarantine. A hash-chained (tamper-evident) audit log, Prometheus `/metrics`, health checks and an Operations dashboard |
-| **Explainability** | "Why this answer?" shows how a question was read, the steps that ran, what each search considered and why each passage was or wasn't used. "Why this status?" shows the rule behind a checklist item and what it found in each document. Both come from stored provenance; nothing is re-run. An optional local **Qwen 2.5 3B** explainer (via Ollama) can also rewrite verified RAG/agent outputs for clearer readability while strictly preserving all facts and `[C#]` citations |
+| **Explainability** | "Why this answer?" shows how a question was read, the steps that ran, what each search considered and why each passage was or wasn't used. "Why this status?" shows the rule behind a checklist item and what it found in each document. Both come from stored provenance; nothing is re-run |
 | **Private storage and privacy helpers** | Files stay on a private volume or a private S3-compatible bucket. Downloads use short-lived signed links to the API, checked and audited on every use. A rule-based PII helper masks SSNs and card numbers in chat and personal details in feedback comments (a helper, not a guarantee) |
 | **Voice** | Ask by voice: speech is turned into text on the IHSA server by a local Whisper model (audio is never stored or sent to another service), and the person checks the text before sending. Answers can be read aloud with on-device browser voices only |
 | **Languages** | Assistant wording in English, Telugu and Hindi. Interface text only; not medically validated |
@@ -81,7 +81,6 @@ flowchart LR
     TOOLS & RAG & DOCS & READY & CASES & Q --> PG[("PostgreSQL<br/>data · vectors · full text · audit chain")]
     DOCS --> FS[("Private file storage<br/>+ quarantine")]
     RAG -. optional .-> LLM["Claude via Anthropic SDK"]
-    RAG -. optional .-> QWEN["Qwen 2.5 3B (Ollama)<br/>verified-output explainability"]
 ```
 
 ### What happens when someone asks a question
@@ -231,15 +230,6 @@ typing works as before.
 
 **Optional: Claude.** Set `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` in `backend/.env`. The key stays on the
 server and is never sent to the browser. Without it, IHSA runs fully offline with the extractive composer.
-
-**Optional: Local Explainability (Qwen 2.5 3B via Ollama).** To rewrite verified RAG and specialist outputs into
-clearer, easier-to-read explanations without touching raw data:
-```powershell
-ollama pull qwen2.5:3b
-```
-Then set `LOCAL_EXPLAINER_PROVIDER=ollama` and `LOCAL_EXPLAINER_MODEL=qwen2.5:3b` in `backend/.env`. Every rewritten
-response is checked to ensure all `[C#]` citations, amounts, percentages, dates, and IDs match the verified input;
-if Ollama is unavailable or alters any fact, IHSA automatically falls back to the deterministic text.
 
 ### Option B: Docker Compose
 

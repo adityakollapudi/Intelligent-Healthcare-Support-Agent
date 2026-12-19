@@ -19,9 +19,6 @@ x-backend-env: &backend-env
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
   LLM_PROVIDER: ${LLM_PROVIDER:-extractive}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-  LOCAL_EXPLAINER_PROVIDER: ${LOCAL_EXPLAINER_PROVIDER:-none}
-  LOCAL_EXPLAINER_URL: ${LOCAL_EXPLAINER_URL:-http://host.docker.internal:11434}
-  LOCAL_EXPLAINER_MODEL: ${LOCAL_EXPLAINER_MODEL:-qwen2.5:3b}
   EMBEDDING_PROVIDER: fastembed
   LOG_LEVEL: ${LOG_LEVEL:-INFO}
   # IHSA 2.0 Phase 6: document analysis runs in the separate worker service below.

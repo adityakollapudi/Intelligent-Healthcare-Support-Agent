@@ -76,11 +76,6 @@ class Settings(BaseSettings):
     chat_rate_limit_per_minute: int = Field(default=20, ge=1, le=600)
     chat_session_retention_days: int = Field(default=30, ge=1, le=365)
     chat_max_documents_read: int = Field(default=10, ge=1, le=50)  # newest uploads read for one question
-    # Optional local LLM explainability layer (rewrites verified RAG/agent output for readability).
-    local_explainer_provider: Literal["none", "ollama"] = "none"
-    local_explainer_url: str = "http://127.0.0.1:11434"
-    local_explainer_model: str = "qwen2.5:3b"
-    local_explainer_timeout_seconds: float = Field(default=15.0, ge=1.0, le=120.0)
     # Optional machine translation of free text. External use needs an approved privacy and security design.
     translation_provider: Literal["none", "anthropic"] = "none"
     translation_external_approved: bool = False

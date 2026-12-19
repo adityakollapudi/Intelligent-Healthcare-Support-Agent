@@ -9,7 +9,6 @@ from app.authz.permissions import Permission
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.rag.embeddings import Embedder, get_embedder
-from app.rag.explainer import Explainer, get_explainer
 from app.rag.generation import Generator, get_generator
 from app.schemas.chat import (
     ChatRequest,
@@ -58,11 +57,8 @@ def post_chat(
     embedder: Annotated[Embedder, Depends(get_embedder)],
     generator: Annotated[Generator, Depends(get_generator)],
     translator: Annotated[Translator, Depends(get_translator)],
-    explainer: Annotated[Explainer, Depends(get_explainer)],
 ) -> ChatResponse:
-    return chat_service.handle_message(
-        db, settings, audit, embedder, generator, principal, body, translator, explainer=explainer
-    )
+    return chat_service.handle_message(db, settings, audit, embedder, generator, principal, body, translator)
 
 
 @router.get("/speech", response_model=SpeechStatus, responses=_ERRORS,

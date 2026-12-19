@@ -101,8 +101,7 @@ class Histogram:
             items = sorted((k, (list(c), t, n)) for k, (c, t, n) in self._data.items())
         for key, (counts, total, n) in items:
             for bound, c in zip(self.buckets, counts, strict=True):
-                le = f'le="{_fmt(bound)}"'
-                yield f"{self.name}_bucket{_labels(self.label_names, key, le)} {c}"
+                yield f"{self.name}_bucket{_labels(self.label_names, key, f'le=\"{_fmt(bound)}\"')} {c}"
             yield f"{self.name}_sum{_labels(self.label_names, key)} {_fmt(round(total, 6))}"
             yield f"{self.name}_count{_labels(self.label_names, key)} {n}"
 

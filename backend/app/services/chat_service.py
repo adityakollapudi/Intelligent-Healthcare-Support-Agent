@@ -5,8 +5,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import UTC, date, datetime, timedelta
-from typing import Any, Literal, cast
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -24,18 +23,14 @@ from app.privacy import pii
 from app.rag import friendly, language, pipeline
 from app.rag.embeddings import Embedder
 from app.rag.errors import AIServiceUnavailableError
-from app.rag.explainer import Explainer
 from app.rag.generation import Generator
 from app.rag.retrieval import RetrievalScope
 from app.schemas.chat import (
-    AnswerType,
     ChatRequest,
     ChatResponse,
     Citation,
     Escalation,
-    EvidenceStatus,
     HistoryMessage,
-    Language,
     ProposedAction,
     Record,
     SessionDetail,
@@ -95,7 +90,7 @@ def _citation(c: MessageCitation) -> Citation:
         document_title=c.document_title,
         document_type=c.document_type,
         document_version=c.document_version,
-        effective_date=date.fromisoformat(c.effective_date) if isinstance(c.effective_date, str) else c.effective_date,
+        effective_date=c.effective_date,
         section_heading=c.section_heading,
         page_start=c.page_start,
         page_end=c.page_end,
@@ -143,8 +138,8 @@ def _response(session_id: UUID, msg: ConversationMessage, intent: str) -> ChatRe
         session_id=session_id,
         message_id=msg.id,
         intent=intent,
-        answer_type=cast(AnswerType, msg.answer_type),
-        evidence_status=cast(EvidenceStatus, msg.evidence_status),
+        answer_type=msg.answer_type,
+        evidence_status=msg.evidence_status,
         answer_text=msg.content,
         citations=[_citation(c) for c in msg.citations],
         tool_executions=[ToolExecution(**t) for t in msg.tool_executions],
@@ -154,7 +149,7 @@ def _response(session_id: UUID, msg: ConversationMessage, intent: str) -> ChatRe
         disclaimers=list(msg.disclaimers),
         latency_ms=msg.latency_ms or 0,
         created_at=msg.created_at,
-        language=cast(Language, _language_of(msg)),
+        language=_language_of(msg),
         workflow=_workflow(msg),
     )
 
@@ -168,7 +163,6 @@ def handle_message(
     principal: Principal,
     body: ChatRequest,
     translator: Translator,
-    explainer: Explainer | None = None,
 ) -> ChatResponse:
     started = time.perf_counter()
     now = datetime.now(UTC)
@@ -204,18 +198,15 @@ def handle_message(
         if reply is not None:
             return _response(session.id, reply, user_msg.intent or "GENERAL_FAQ")
     else:
-        recent = (
-            db.scalar(
-                select(func.count())
-                .select_from(ConversationMessage)
-                .join(ConversationSession)
-                .where(
-                    ConversationSession.user_id == principal.user_id,
-                    ConversationMessage.sender == "USER",
-                    ConversationMessage.created_at >= now - timedelta(minutes=1),
-                )
+        recent = db.scalar(
+            select(func.count())
+            .select_from(ConversationMessage)
+            .join(ConversationSession)
+            .where(
+                ConversationSession.user_id == principal.user_id,
+                ConversationMessage.sender == "USER",
+                ConversationMessage.created_at >= now - timedelta(minutes=1),
             )
-            or 0
         )
         if recent >= settings.chat_rate_limit_per_minute:
             raise RateLimitedError(60)
@@ -286,22 +277,6 @@ def handle_message(
         raise
 
     presented = friendly.present(result)
-    if (
-        explainer is not None
-        and explainer.name != "none"
-        and generator.name != "anthropic"
-        and not result.guide
-        and result.answer_type in ("DOCUMENT_GROUNDED", "TOOL_RESULT")
-        and not result.answer_text.startswith("I can't confirm")
-    ):
-        explained = explainer.explain(
-            question=ctx.question,
-            verified_text=presented.text["en"],
-            role=principal.role,
-        )
-        if explained != presented.text["en"]:
-            presented.text["en"] = explained
-            presented.partial = True
     if masked:
         for lang, notice in PII_NOTICE.items():
             presented.disclaimers[lang] = [notice, *presented.disclaimers.get(lang, [])]
@@ -414,34 +389,25 @@ def translate_message(db: Session, audit: AuditService, principal: Principal, tr
         audit.record("ACCESS_DENIED", AuditOutcome.DENIED, actor=principal, resource_type="conversation_message",
                      resource_ref=str(message_id), reason_code="NOT_OWNER")
         raise NotFoundError()
-    stored: dict[str, Any] | None = next((r["data"] for r in msg.records if r["kind"] == "translations"), None)
+    stored = next((r["data"] for r in msg.records if r["kind"] == "translations"), None)
     if stored is None:  # answers from before this feature exist in English only
         stored = {"texts": {"en": msg.content}, "complete": {"en": True}, "disclaimers": {"en": list(msg.disclaimers)}}
-    texts: dict[str, str] = stored["texts"]
-    complete_map: dict[str, bool] = stored["complete"]
-    disclaimers_map: dict[str, list[str]] = stored["disclaimers"]
-    text: str = texts.get(target, texts["en"])
-    complete: bool = complete_map.get(target, False)
+    text = stored["texts"].get(target, stored["texts"]["en"])
+    complete = stored["complete"].get(target, False)
     if not complete:
-        translated = _translate(translator, texts["en"], target)
+        translated = _translate(translator, stored["texts"]["en"], target)
         if translated:
             text, complete = translated, True
             updated = {
-                "texts": {**texts, target: translated},
-                "complete": {**complete_map, target: True},
-                "disclaimers": dict(disclaimers_map),
+                "texts": {**stored["texts"], target: translated},
+                "complete": {**stored["complete"], target: True},
+                "disclaimers": dict(stored["disclaimers"]),
             }
             other_records = [r for r in msg.records if r["kind"] != "translations"]
             msg.records = [*other_records, {"kind": "translations", "data": updated}]
             db.commit()
-    disclaimers: list[str] = disclaimers_map.get(target, disclaimers_map["en"])
-    return TranslateResponse(
-        message_id=msg.id,
-        language=cast(Language, target),
-        text=text,
-        disclaimers=disclaimers,
-        complete=complete,
-    )
+    disclaimers = stored["disclaimers"].get(target, stored["disclaimers"]["en"])
+    return TranslateResponse(message_id=msg.id, language=target, text=text, disclaimers=disclaimers, complete=complete)
 
 
 def list_sessions(db: Session, principal: Principal, limit: int) -> SessionPage:
@@ -473,11 +439,11 @@ def get_session(db: Session, audit: AuditService, principal: Principal, session_
         messages=[
             HistoryMessage(
                 message_id=m.id,
-                sender=cast(Literal["USER", "ASSISTANT"], m.sender),
+                sender=m.sender,
                 content=m.content,
                 intent=m.intent,
-                answer_type=cast(AnswerType | None, m.answer_type),
-                evidence_status=cast(EvidenceStatus | None, m.evidence_status),
+                answer_type=m.answer_type,
+                evidence_status=m.evidence_status,
                 citations=[_citation(c) for c in m.citations],
                 tool_executions=[ToolExecution(**t) for t in m.tool_executions],
                 records=_visible_records(m),
