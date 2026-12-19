@@ -199,6 +199,22 @@ describe("read-aloud", () => {
     expect(speakSpy).toHaveBeenCalledTimes(2);
   });
 
+  it("does not replay an answer after visiting another page and coming back", async () => {
+    stubSpeech([voice("Device English", "en-US", true)]);
+    mockApi({ ...authRoutes("MEMBER"), "POST /chat": () => json(200, chatAnswer()) });
+    const { user, navigate } = await renderSignedIn();
+    await user.click(screen.getByRole("button", { name: "Read answers aloud" }));
+    await user.type(screen.getByLabelText("Your question"), "How many PT visits?");
+    await user.keyboard("{Enter}");
+    await screen.findAllByText(/20 visits per plan year/);
+    await waitFor(() => expect(speakSpy).toHaveBeenCalledTimes(1));
+    navigate("/claims");
+    await waitFor(() => expect(screen.queryByLabelText("Your question")).not.toBeInTheDocument());
+    navigate("/chat");
+    await screen.findAllByText(/20 visits per plan year/);
+    expect(speakSpy).toHaveBeenCalledTimes(1);
+  });
+
   it("offers no read-aloud when only online voices exist", async () => {
     stubSpeech([voice("Cloud English", "en-US", false)]);
     mockApi({ ...authRoutes("MEMBER"), "POST /chat": () => json(200, chatAnswer()) });

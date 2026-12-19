@@ -9,6 +9,7 @@ import { WorkflowPanel } from "../components/WorkflowPanel";
 import { EVIDENCE_STATUS_META, MetaBadge } from "../components/status";
 import { Alert, Button, ErrorState, PageHeader } from "../components/ui";
 import { ANSWER_LANGUAGES, CHAT_TEXT, QUICK_ACTIONS, VOICE_TEXT, WELCOME } from "../features/chat/chat-i18n";
+import { QuickActionIcon } from "../features/chat/QuickActionIcon";
 import { canRecord, loadSpeakAnswers, saveSpeakAnswers, useSpeaker, useVoiceInput } from "../features/chat/voice";
 import { useSession } from "../features/auth/session";
 import { MAX_MESSAGE_LENGTH, useChat, validateMessage, type ChatMessage } from "../features/chat/chat-state";
@@ -292,9 +293,24 @@ function WelcomePanel() {
   const { user } = useSession();
   const navigate = useNavigate();
   const role = user?.role ?? "MEMBER";
+  // The greeting ends with its question ("How can I help you today?"): that becomes the heading.
+  const greeting = WELCOME[role][chat.language];
+  const split = greeting.lastIndexOf("\n\n");
+  const intro = split > 0 ? greeting.slice(0, split) : greeting;
+  const question = split > 0 ? greeting.slice(split + 2) : null;
   return (
     <div className="chat-welcome">
-      <p className="welcome-text">{WELCOME[role][chat.language]}</p>
+      <div className="welcome-hero">
+        <span className="welcome-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+            <path d="M4 5h16v11H9l-5 4V5z" />
+            <path d="M8 10h8" />
+            <path d="M8 13h5" />
+          </svg>
+        </span>
+        {question && <h2 className="welcome-title">{question}</h2>}
+        <p className="welcome-text">{intro}</p>
+      </div>
       <ul className="quick-actions">
         {QUICK_ACTIONS[role].map((a) => (
           <li key={a.id}>
@@ -304,7 +320,8 @@ function WelcomePanel() {
               disabled={chat.pending}
               onClick={() => (a.path ? navigate(a.path) : void chat.send({ label: a.label[chat.language], message: a.message ?? "" }))}
             >
-              {a.label[chat.language]}
+              <QuickActionIcon id={a.id} />
+              <span>{a.label[chat.language]}</span>
             </button>
           </li>
         ))}
@@ -440,12 +457,16 @@ export function ChatPage() {
   const [speakAnswers, setSpeakAnswers] = useState(loadSpeakAnswers);
   const spoken = useRef(new Set<string>());
   const { speak, available: canSpeak } = speaker;
+  const { markShown } = chat;
   useEffect(() => {
     const last = chat.messages[chat.messages.length - 1];
     if (!last || last.sender === "USER" || !last.reveal || spoken.current.has(last.id)) return;
     spoken.current.add(last.id);
+    // The bubble has already started its word-by-word reveal. From now on the answer is shown whole and is not
+    // read aloud again, so coming back from another page does not replay it.
+    markShown(last.id);
     if (speakAnswers && canSpeak) speak(last.id, last.text);
-  }, [chat.messages, speakAnswers, canSpeak, speak]);
+  }, [chat.messages, speakAnswers, canSpeak, speak, markShown]);
 
   // Auto-scroll only if the reader is already near the bottom.
   const followLatest = useCallback(() => {

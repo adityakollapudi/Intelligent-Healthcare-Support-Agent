@@ -39,6 +39,8 @@ interface ChatValue {
   setLanguage: (language: Language) => void;
   reset: () => void;
   openSession: (sessionId: string) => Promise<void>;
+  /** The answer has been shown once: show it whole from now on (for example after visiting another page). */
+  markShown: (messageId: string) => void;
   sessionsVersion: number;
   available: boolean;
 }
@@ -178,12 +180,16 @@ export function ChatProvider({ children, available = features.chat.available }: 
     [reset],
   );
 
+  const markShown = useCallback((messageId: string) => {
+    setMessages((m) => (m.some((x) => x.id === messageId && x.reveal) ? m.map((x) => (x.id === messageId ? { ...x, reveal: false } : x)) : m));
+  }, []);
+
   const value = useMemo(
     () => ({
-      messages, sessionId, draft, setDraft, pending, error, unavailableNotice, send, reset, openSession,
+      messages, sessionId, draft, setDraft, pending, error, unavailableNotice, send, reset, openSession, markShown,
       sessionsVersion, available, language, setLanguage,
     }),
-    [messages, sessionId, draft, pending, error, unavailableNotice, send, reset, openSession, sessionsVersion, available, language],
+    [messages, sessionId, draft, pending, error, unavailableNotice, send, reset, openSession, markShown, sessionsVersion, available, language],
   );
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }
